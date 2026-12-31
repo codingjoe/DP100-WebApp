@@ -4,6 +4,11 @@ import { DP100 } from './dp100.js'
 
 const dark = globalThis.matchMedia('(prefers-color-scheme: dark)').matches
 
+/** Returns the largest value in the array, or 0 if it is empty. */
+function arrayMax(values) {
+  return values.reduce((max, value) => (value > max ? value : max), 0)
+}
+
 const grapOptions = {
   id: 'uv-graph',
   series: [
@@ -670,16 +675,24 @@ export class DP100Element extends DP100(LitElement) {
     </button>`
   }
 
-  updated(changedProperties) {
+  updated() {
     this.shadowRoot.querySelectorAll('input').forEach((input) => {
       input.disabled = !this.device
     })
-    if (changedProperties.has('settings') && this.graph && this.settings) {
-      const ovp = parseFloat(this.settings.ovp_set) || 30
-      const ocp = parseFloat(this.settings.ocp_set) || 5
-      this.graph.setScale('V', { min: 0, max: ovp })
-      this.graph.setScale('A', { min: 0, max: ocp })
-      this.graph.setScale('W', { min: 0, max: ovp * ocp })
+    if (this.graph && this.settings) {
+      const voSet = parseFloat(this.settings.vo_set) || 30
+      const ioSet = parseFloat(this.settings.io_set) || 5
+      const scales = {
+        V: { min: 0, max: Math.max(voSet, arrayMax(this.vHistory)) * 1.05 },
+        A: { min: 0, max: Math.max(ioSet, arrayMax(this.iHistory)) * 1.05 },
+        W: { min: 0, max: Math.max(voSet * ioSet, arrayMax(this.pHistory)) * 1.05 },
+      }
+      for (const [key, scale] of Object.entries(scales)) {
+        const applied = this.graph.scales[key]
+        if (applied.min !== scale.min || applied.max !== scale.max) {
+          this.graph.setScale(key, scale)
+        }
+      }
     }
   }
 
