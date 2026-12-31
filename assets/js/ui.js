@@ -762,7 +762,11 @@ export class DP100Element extends DP100(LitElement) {
     const header =
       't_ms,t_s,v_in,v_out,i_out,p_out,vo_max,temp1,temp2,dc5v,out_mode,mode,state,vo_set,io_set,ovp_set,ocp_set'
     const csv = [header, ...this.log.map((row) => row.join(','))].join('\n')
-    const pad = (number) => String(number).padStart(2, '0')
+
+    function pad(number) {
+      return String(number).padStart(2, '0')
+    }
+
     const start = new Date(this.logStart)
     const date = `${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}`
     const time = `${pad(start.getHours())}${pad(start.getMinutes())}${pad(start.getSeconds())}`
