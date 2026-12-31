@@ -14,6 +14,7 @@ A browser interface for the DP100 digital power supply by Alientek.
 - 🍎 Works on all platforms (Windows, macOS, Linux).
 - 📈 Monitor your power diagram of the voltage and current levels.
 - 📏 Comfortably set the voltage and current levels.
+- 💾 Export the whole session as CSV.
 - ❤️ Free, open source and build with love!
 
 ## Usage
