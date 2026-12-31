@@ -94,6 +94,7 @@ export class DP100Element extends DP100(LitElement) {
   vHistory = []
   iHistory = []
   pHistory = []
+  log = []
 
   static properties = {
     device: { type: Object, attribute: false, reflect: true },
@@ -296,6 +297,9 @@ export class DP100Element extends DP100(LitElement) {
       flex: 1;
     }
     #reset {
+      flex: 1;
+    }
+    #export {
       flex: 1;
     }
 
@@ -608,6 +612,19 @@ export class DP100Element extends DP100(LitElement) {
             RESET STATS
           </button>
         </div>
+
+        <div id="export" class="control-card">
+          <div class="label">Data Export</div>
+          <button
+            class="btn-secondary"
+            style="padding: 0.5rem; font-size: 1rem;"
+            ?disabled=${!this.log.length}
+            @click=${this.exportCSV.bind(this)}
+          >
+            EXPORT CSV
+          </button>
+          <span class="secondary-values">${this.log.length.toLocaleString()} samples</span>
+        </div>
       </div>
     `
   }
@@ -618,32 +635,19 @@ export class DP100Element extends DP100(LitElement) {
     }
 
     const isOn = !!this.settings?.state
-    let modeLabel = 'OFF'
+    const modeLabel = this.modeLabel(isOn, this.info?.outMode, this.info?.workSt)
     let btnClass = 'btn-secondary'
 
     if (isOn) {
       switch (this.info?.outMode) {
         case 0:
-          modeLabel = 'CC'
           btnClass = 'btn-success'
           break
         case 1:
-          modeLabel = 'CV'
           btnClass = 'btn-warning'
           break
         case 2:
           btnClass = 'btn-danger'
-          switch (this.info?.workSt) {
-            case 1:
-              modeLabel = 'OVP'
-              break
-            case 2:
-              modeLabel = 'OCP'
-              break
-            default:
-              modeLabel = 'PROT'
-              break
-          }
           break
       }
     }
@@ -668,6 +672,41 @@ export class DP100Element extends DP100(LitElement) {
         <div class="mode-type">${modeLabel}</div>
       </div>
     </button>`
+  }
+
+  /** Map the output state to a human-readable mode label.
+   *
+   * @param {Boolean} isOn - Whether the output is enabled.
+   * @param {Number} outMode - Output mode.
+   * @param {Number} workSt - Work state.
+   * @returns {String} - The mode label: OFF, CC, CV, OVP, OCP or PROT.
+   */
+  modeLabel(isOn, outMode, workSt) {
+    let label = 'OFF'
+    if (isOn) {
+      switch (outMode) {
+        case 0:
+          label = 'CC'
+          break
+        case 1:
+          label = 'CV'
+          break
+        case 2:
+          switch (workSt) {
+            case 1:
+              label = 'OVP'
+              break
+            case 2:
+              label = 'OCP'
+              break
+            default:
+              label = 'PROT'
+              break
+          }
+          break
+      }
+    }
+    return label
   }
 
   updated(changedProperties) {
@@ -709,6 +748,30 @@ export class DP100Element extends DP100(LitElement) {
     this.vMax = 0
     this.iMax = 0
     this.pMax = 0
+    this.log = []
+    this.logStart = undefined
+  }
+
+  /** Download the session log as a CSV file.
+   *
+   * The log holds every sample since connect (or the last reset), including
+   * the setpoints at the time of each sample. Values are joined raw, i.e.
+   * never localized, so the CSV stays machine-readable in every locale.
+   */
+  exportCSV() {
+    const header =
+      't_ms,t_s,v_in,v_out,i_out,p_out,vo_max,temp1,temp2,dc5v,out_mode,mode,state,vo_set,io_set,ovp_set,ocp_set'
+    const csv = [header, ...this.log.map((row) => row.join(','))].join('\n')
+    const pad = (number) => String(number).padStart(2, '0')
+    const start = new Date(this.logStart)
+    const date = `${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}`
+    const time = `${pad(start.getHours())}${pad(start.getMinutes())}${pad(start.getSeconds())}`
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const anchor = document.createElement('a')
+    anchor.download = `dp100-${date}-${time}.csv`
+    anchor.href = url
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url))
   }
 
   firstUpdated() {
@@ -734,11 +797,35 @@ export class DP100Element extends DP100(LitElement) {
   receiveBasicInfo({ vIn, vOut, iOut, voMax, temp1, temp2, dc5V, outMode, workSt }) {
     super.receiveBasicInfo({ vIn, vOut, iOut, voMax, temp1, temp2, dc5V, outMode, workSt })
 
+    const now = Date.now()
     this.vMax = vOut > this.vMax ? vOut : this.vMax
     this.iMax = iOut > this.iMax ? iOut : this.iMax
     this.pMax = vOut * iOut > this.pMax ? vOut * iOut : this.pMax
-    this.energy += (vOut * iOut * (Date.now() - this.timer)) / 1000 / 3600
-    this.timer = Date.now()
+    this.energy += (vOut * iOut * (now - this.timer)) / 1000 / 3600
+    this.timer = now
+
+    if (this.logStart === undefined) {
+      this.logStart = now
+    }
+    this.log.push([
+      now,
+      (now - this.logStart) / 1000,
+      vIn,
+      vOut,
+      iOut,
+      Math.round(vOut * iOut * 1e6) / 1e6,
+      voMax,
+      temp1,
+      temp2,
+      dc5V,
+      outMode,
+      this.modeLabel(!!this.settings?.state, outMode, workSt),
+      this.settings?.state,
+      this.settings?.vo_set,
+      this.settings?.io_set,
+      this.settings?.ovp_set,
+      this.settings?.ocp_set,
+    ])
 
     this.tHistory.push(Date.now() / 1000) // uplot uses seconds
     this.vHistory.push(vOut)
