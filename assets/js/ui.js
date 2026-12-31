@@ -5,7 +5,9 @@ import { DP100 } from './dp100.js'
 const dark = globalThis.matchMedia('(prefers-color-scheme: dark)').matches
 
 /** Returns the largest value in the array, or 0 if it is empty. */
-const arrayMax = (values) => values.reduce((max, value) => (value > max ? value : max), 0)
+function arrayMax(values) {
+  return values.reduce((max, value) => (value > max ? value : max), 0)
+}
 
 const grapOptions = {
   id: 'uv-graph',
